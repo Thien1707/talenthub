@@ -64,6 +64,19 @@ export class AdminController {
     return this.adminService.listCompaniesPendingVerification(user.role);
   }
 
+  @Get('companies/:companyId/pending-verification')
+  @Roles(UserRole.STAFF, UserRole.SUPER_ADMIN)
+  @ApiOperation({ summary: 'Xem chi tiết hồ sơ công ty chờ xác minh' })
+  pendingCompanyDetails(
+    @CurrentUser() user: { role: UserRole },
+    @Param('companyId') companyId: string,
+  ) {
+    return this.adminService.getPendingCompanyVerification(
+      user.role,
+      BigInt(companyId),
+    );
+  }
+
   @Post('companies/:companyId/verify')
   @Roles(UserRole.STAFF, UserRole.SUPER_ADMIN)
   @ApiOperation({ summary: 'Xác minh / từ chối hồ sơ công ty' })

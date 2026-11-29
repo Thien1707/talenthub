@@ -284,6 +284,24 @@ export class AdminService {
     });
   }
 
+  async getPendingCompanyVerification(role: UserRole, companyId: bigint) {
+    assertStaffOrAdmin(role);
+    const company = await this.prisma.companyProfile.findFirst({
+      where: {
+        companyId,
+        verificationStatus: VerificationStatus.PENDING,
+      },
+      include: {
+        user: { select: { email: true, fullName: true, phone: true } },
+        logoAsset: { select: { secureUrl: true } },
+      },
+    });
+    if (!company) {
+      throw new NotFoundException('Không tìm thấy hồ sơ công ty chờ xác minh');
+    }
+    return company;
+  }
+
   async verifyCompany(
     actorId: bigint,
     role: UserRole,
