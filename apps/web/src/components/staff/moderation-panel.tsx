@@ -32,8 +32,6 @@ type PendingJobDetails = {
   salaryMax: string | number | null;
   salaryCurrency: string;
   employmentType: string;
-  experienceLevel: string | null;
-  quantity: number;
   jobType: string;
   isPaid: boolean;
   quotaConsumed: boolean;
@@ -259,8 +257,6 @@ export function ModerationPanel() {
                     <DetailItem label="Thời gian làm việc" value={details.data.workScheduleType ? (workScheduleLabels[details.data.workScheduleType] ?? details.data.workScheduleType) : "Chưa cung cấp"} />
                     <DetailItem label="Loại tin" value={details.data.jobType} />
                     <DetailItem label="Mức lương" value={formatSalary(details.data.salaryMin, details.data.salaryMax, details.data.salaryCurrency)} />
-                    <DetailItem label="Kinh nghiệm" value={details.data.experienceLevel || "Không yêu cầu"} />
-                    <DetailItem label="Số lượng tuyển" value={`${details.data.quantity} người`} />
                     <DetailItem label="Đăng tin" value={details.data.isPaid || details.data.quotaConsumed ? "Đã thanh toán / dùng lượt miễn phí" : "Chưa ghi nhận thanh toán"} />
                     <DetailItem label="Ngày gửi duyệt" value={new Date(details.data.updatedAt).toLocaleString("vi-VN")} />
                     {details.data.company.city && <DetailItem label="Thành phố công ty" value={details.data.company.city} />}
