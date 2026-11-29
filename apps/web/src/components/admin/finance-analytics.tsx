@@ -11,7 +11,6 @@ type FinanceData = {
     depositedVnd: string;
     serviceRevenueVnd: string;
     walletBalancesVnd: string;
-    successfulTopUpCount: number;
   };
   revenueBreakdown: {
     code: string;
@@ -324,7 +323,7 @@ export function FinanceAnalytics({ paidOrders }: { paidOrders: number }) {
         Các chỉ số giao dịch và biểu đồ theo khoảng đã chọn; số dư ví là số dư hiện tại.
       </p>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <FinanceStat
           label="Tiền NTD đã nạp trong kỳ"
           value={isLoading ? "Đang tải…" : formatVND(data?.totals.depositedVnd)}
@@ -336,10 +335,6 @@ export function FinanceAnalytics({ paidOrders }: { paidOrders: number }) {
         <FinanceStat
           label="Tổng số dư ví NTD hiện tại"
           value={isLoading ? "Đang tải…" : formatVND(data?.totals.walletBalancesVnd)}
-        />
-        <FinanceStat
-          label="Giao dịch nạp thành công trong kỳ"
-          value={isLoading ? "Đang tải…" : String(data?.totals.successfulTopUpCount ?? 0)}
         />
         <FinanceStat label="Đơn đã thanh toán" value={String(paidOrders)} />
       </div>

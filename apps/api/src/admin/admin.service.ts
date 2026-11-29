@@ -183,7 +183,6 @@ export class AdminService {
     }
 
     let topUpTotal = 0n;
-    let successfulTopUpCount = 0;
     const addMonthly = (date: Date, field: 'deposited' | 'revenue', value: bigint) => {
       const bucket = monthly.get(date.toISOString().slice(0, 7));
       if (bucket) bucket[field] += value;
@@ -228,7 +227,6 @@ export class AdminService {
       );
       if (isWalletTopUp) {
         topUpTotal += amount;
-        successfulTopUpCount += 1;
         if (paidDate) addMonthly(paidDate, 'deposited', amount);
       } else {
         revenueByCode.JOB_POST += amount;
@@ -256,7 +254,6 @@ export class AdminService {
         depositedVnd: topUpTotal.toString(),
         serviceRevenueVnd: totalRevenue.toString(),
         walletBalancesVnd: (wallets._sum.balanceVnd ?? 0n).toString(),
-        successfulTopUpCount,
       },
       revenueBreakdown: Object.entries(revenueByCode).map(([code, amount]) => ({
         code,
