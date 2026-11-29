@@ -581,6 +581,28 @@ export class JobsService {
     return { items, total, page, limit };
   }
 
+  async getPendingJobDetails(jobId: bigint) {
+    const job = await this.prisma.job.findFirst({
+      where: { jobId, status: JobStatus.PENDING, deletedAt: null },
+      include: {
+        category: { select: { categoryName: true } },
+        company: {
+          select: {
+            companyName: true,
+            description: true,
+            website: true,
+            city: true,
+            verificationStatus: true,
+          },
+        },
+        schedules: { orderBy: { dayOfWeek: 'asc' } },
+        promotions: { orderBy: { createdAt: 'asc' } },
+      },
+    });
+    if (!job) throw new NotFoundException('Không tìm thấy tin đang chờ duyệt');
+    return job;
+  }
+
   async approveJob(staffUserId: bigint, jobId: bigint) {
     return this.moderateJob(staffUserId, jobId, JobStatus.APPROVED);
   }

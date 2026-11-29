@@ -89,7 +89,7 @@ export function dashboardPath(role: AuthUser["role"]) {
     case "COMPANY":
       return "/";
     case "STAFF":
-      return "/staff/tin-cho-duyet";
+      return "/staff/tong-quan";
     case "SUPER_ADMIN":
       return "/admin/tong-quan";
     default:

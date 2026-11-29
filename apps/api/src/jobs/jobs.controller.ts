@@ -193,6 +193,15 @@ export class JobsController {
     return this.jobsService.listPending(query);
   }
 
+  @Get('moderation/:jobId')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.STAFF, UserRole.SUPER_ADMIN)
+  @ApiOperation({ summary: 'Staff — xem chi tiết tin chờ duyệt' })
+  getPendingDetails(@Param('jobId') jobId: string) {
+    return this.jobsService.getPendingJobDetails(BigInt(jobId));
+  }
+
   @Post('company/:jobId/pause')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
