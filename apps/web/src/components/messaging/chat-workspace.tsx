@@ -88,7 +88,12 @@ export function ChatWorkspace({
   const [partnerQuery, setPartnerQuery] = useState("");
   const [onlineIds, setOnlineIds] = useState<string[]>([]);
   const [typingUserId, setTypingUserId] = useState<string | null>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
+  const shouldAutoScrollRef = useRef(true);
+  const previousMessagesRef = useRef<{
+    conversationId: string;
+    latestMessageId: string | null;
+  }>({ conversationId: "", latestMessageId: null });
   const activeIdRef = useRef(activeId);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [connStatus, setConnStatus] =
@@ -209,9 +214,27 @@ export function ChatWorkspace({
     },
   });
 
+  const latestMessageId = messages.at(-1)?.messageId ?? null;
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+    const container = messagesContainerRef.current;
+    if (!container) return;
+
+    const previous = previousMessagesRef.current;
+    const conversationChanged = previous.conversationId !== activeId;
+    const latestMessageChanged = previous.latestMessageId !== latestMessageId;
+
+    if (conversationChanged) {
+      shouldAutoScrollRef.current = true;
+      container.scrollTop = container.scrollHeight;
+    } else if (latestMessageChanged && shouldAutoScrollRef.current) {
+      container.scrollTop = container.scrollHeight;
+    }
+
+    previousMessagesRef.current = {
+      conversationId: activeId,
+      latestMessageId,
+    };
+  }, [activeId, latestMessageId, messages.length]);
 
   useEffect(() => {
     if (!userId) return;
@@ -374,6 +397,11 @@ export function ChatWorkspace({
         conversationId: activeId,
       };
       appendMessageToCache(activeId, msg);
+      shouldAutoScrollRef.current = true;
+      requestAnimationFrame(() => {
+        const container = messagesContainerRef.current;
+        if (container) container.scrollTop = container.scrollHeight;
+      });
     },
     onError: () => toast.error("Gửi tin nhắn thất bại"),
   });
@@ -565,7 +593,16 @@ export function ChatWorkspace({
             </p>
           )}
         </div>
-        <div className="flex-1 space-y-2 overflow-y-auto p-4">
+        <div
+          ref={messagesContainerRef}
+          onScroll={(event) => {
+            const container = event.currentTarget;
+            const distanceFromBottom =
+              container.scrollHeight - container.scrollTop - container.clientHeight;
+            shouldAutoScrollRef.current = distanceFromBottom < 96;
+          }}
+          className="flex-1 space-y-2 overflow-y-auto p-4"
+        >
           {hasNextPage && (
             <button
               type="button"
@@ -682,7 +719,6 @@ export function ChatWorkspace({
               </div>
             );
           })}
-          <div ref={bottomRef} />
         </div>
         {activeId && (
           <form
