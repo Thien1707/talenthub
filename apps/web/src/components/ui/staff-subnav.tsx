@@ -10,7 +10,6 @@ const links = [
   { href: "/staff/nhat-ky", label: "Nhật ký" },
   { href: "/staff/cong-ty-xac-minh", label: "Xác minh DN" },
   { href: "/staff/danh-gia", label: "Đánh giá" },
-  { href: "/admin/tai-khoan", label: "Tài khoản SV/NTD" },
 ];
 
 export function StaffSubnav() {

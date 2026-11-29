@@ -776,6 +776,34 @@ html.dark textarea:not(.input-field):not(.cv-form-input)::placeholder {
   color: var(--color-text-muted);
 }
 
+/* Footer colors stay legible in both themes despite global heading/input rules. */
+.th-footer h2 {
+  color: #fff;
+}
+
+.th-footer h2.footer-script-title {
+  color: #c9bcff;
+}
+
+.th-footer input {
+  color: #332c35;
+  caret-color: #332c35;
+}
+
+.th-footer input::placeholder {
+  color: #8d858f;
+  opacity: 1;
+}
+
+html.dark .th-footer input:not(.input-field):not(.cv-form-input) {
+  color: #332c35;
+  caret-color: #332c35;
+}
+
+html.dark .th-footer input:not(.input-field):not(.cv-form-input)::placeholder {
+  color: #8d858f;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

@@ -14,6 +14,7 @@ const links = [
 
 export function AdminSubnav() {
   const pathname = usePathname();
+
   return (
     <nav
       className="subnav-shell"

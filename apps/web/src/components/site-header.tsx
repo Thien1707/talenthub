@@ -80,6 +80,14 @@ export function SiteHeader() {
               Duyệt tin
             </Link>
           )}
+          {!loading && (user?.role === "SUPER_ADMIN") && (
+            <Link
+              href="/admin/tong-quan"
+              className={navClass(isActive("/admin/tong-quan"))}
+            >
+              Bảng điều khiển
+            </Link>
+          )}
         </nav>
 
         <div className="flex items-center gap-1.5 pr-12 sm:gap-2 sm:pr-14">
