@@ -5,14 +5,18 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
-  ExpenseStatus,
   JobStatus,
   ModerationTargetType,
+  OrderItemType,
   OrderStatus,
+  PaymentStatus,
+  PromotionFeatureCode,
   ReportStatus,
   UserRole,
   UserStatus,
   VerificationStatus,
+  WalletTransactionStatus,
+  WalletTransactionType,
 } from '@prisma/client';
 import {
   assertStaffOrAdmin,
@@ -23,7 +27,6 @@ import { PrismaService } from '../prisma/prisma.service';
 import * as argon2 from 'argon2';
 import { AdminResetPasswordDto } from './dto/admin-reset-password.dto';
 import { AdminUpdateUserStatusDto } from './dto/admin-update-user-status.dto';
-import { CreateExpenseDto } from './dto/create-expense.dto';
 import { CreateStaffDto } from './dto/create-staff.dto';
 import { VerifyCompanyDto } from './dto/verify-company.dto';
 
@@ -70,29 +73,205 @@ export class AdminService {
   async superOverview(role: UserRole) {
     assertSuperAdmin(role);
     const staff = await this.staffOverview(role);
-    const [paidOrders, revenueAgg, expenseAgg, expensesPending] =
-      await Promise.all([
-        this.prisma.order.count({ where: { status: OrderStatus.PAID } }),
-        this.prisma.order.aggregate({
-          where: { status: OrderStatus.PAID },
-          _sum: { totalAmount: true },
-        }),
-        this.prisma.expense.aggregate({
-          where: {
-            status: { in: [ExpenseStatus.APPROVED, ExpenseStatus.PAID] },
-          },
-          _sum: { amount: true },
-        }),
-        this.prisma.expense.count({
-          where: { status: ExpenseStatus.PENDING },
-        }),
-      ]);
+    const paidOrders = await this.prisma.order.count({
+      where: { status: OrderStatus.PAID },
+    });
     return {
       ...staff,
       paidOrders,
-      revenueTotal: revenueAgg._sum.totalAmount?.toString() ?? '0',
-      expensesTotal: expenseAgg._sum.amount?.toString() ?? '0',
-      expensesPending,
+    };
+  }
+
+  async financeOverview(role: UserRole, query: { from?: string; to?: string }) {
+    assertSuperAdmin(role);
+
+    const today = new Date();
+    const toDate = query.to
+      ? new Date(`${query.to}T00:00:00.000Z`)
+      : new Date(
+          Date.UTC(
+            today.getUTCFullYear(),
+            today.getUTCMonth(),
+            today.getUTCDate(),
+          ),
+        );
+    const fromDate = query.from
+      ? new Date(`${query.from}T00:00:00.000Z`)
+      : new Date(Date.UTC(toDate.getUTCFullYear(), toDate.getUTCMonth() - 11, 1));
+
+    if (
+      Number.isNaN(fromDate.getTime()) ||
+      Number.isNaN(toDate.getTime()) ||
+      fromDate > toDate
+    ) {
+      throw new BadRequestException('Khoảng thời gian không hợp lệ');
+    }
+
+    const toExclusive = new Date(toDate.getTime() + 24 * 60 * 60 * 1000);
+    const inRange = { gte: fromDate, lt: toExclusive };
+    const [wallets, walletTransactions, successfulPayments] = await Promise.all([
+      this.prisma.companyWallet.aggregate({ _sum: { balanceVnd: true } }),
+      this.prisma.walletTransaction.findMany({
+        where: {
+          status: WalletTransactionStatus.COMPLETED,
+          type: WalletTransactionType.JOB_PUBLISH,
+          OR: [
+            { completedAt: inRange },
+            { completedAt: null, createdAt: inRange },
+          ],
+        },
+        select: {
+          type: true,
+          amountVnd: true,
+          createdAt: true,
+          completedAt: true,
+          lines: { select: { amountVnd: true, featureCode: true } },
+        },
+      }),
+      this.prisma.paymentTransaction.findMany({
+        where: {
+          status: PaymentStatus.SUCCESS,
+          paidAt: inRange,
+          order: {
+            status: OrderStatus.PAID,
+            items: {
+              some: {
+                itemType: {
+                  in: [
+                    OrderItemType.WALLET_TOPUP,
+                    OrderItemType.NORMAL_POST,
+                    OrderItemType.VIP_UPGRADE,
+                  ],
+                },
+              },
+            },
+            payments: { none: { status: PaymentStatus.REFUNDED } },
+          },
+        },
+        select: {
+          amount: true,
+          paidAt: true,
+          order: {
+            select: {
+              paidAt: true,
+              items: { select: { itemType: true } },
+            },
+          },
+        },
+      }),
+    ]);
+
+    const revenueByCode: Record<string, bigint> = {
+      JOB_POST: 0n,
+      TOP_LISTING: 0n,
+      HIGHLIGHT: 0n,
+      FEATURED: 0n,
+    };
+    const monthly = new Map<
+      string,
+      { deposited: bigint; revenue: bigint }
+    >();
+    for (
+      let cursor = new Date(
+        Date.UTC(fromDate.getUTCFullYear(), fromDate.getUTCMonth(), 1),
+      );
+      cursor < toExclusive;
+      cursor = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1, 1))
+    ) {
+      const month = cursor.toISOString().slice(0, 7);
+      monthly.set(month, { deposited: 0n, revenue: 0n });
+    }
+
+    let topUpTotal = 0n;
+    let successfulTopUpCount = 0;
+    const addMonthly = (date: Date, field: 'deposited' | 'revenue', value: bigint) => {
+      const bucket = monthly.get(date.toISOString().slice(0, 7));
+      if (bucket) bucket[field] += value;
+    };
+
+    for (const transaction of walletTransactions) {
+      const transactionDate = transaction.completedAt ?? transaction.createdAt;
+      const spent = transaction.amountVnd < 0n ? -transaction.amountVnd : 0n;
+      if (spent === 0n) continue;
+      if (transaction.lines.length === 0) {
+        revenueByCode.JOB_POST += spent;
+      } else {
+        let classified = 0n;
+        const lineTotals: Record<string, bigint> = {};
+        for (const line of transaction.lines) {
+          const amount = BigInt(line.amountVnd);
+          const code = line.featureCode ?? 'JOB_POST';
+          if (code in revenueByCode) {
+            lineTotals[code] = (lineTotals[code] ?? 0n) + amount;
+            classified += amount;
+          }
+        }
+        if (classified > spent) {
+          // Keep the revenue total tied to the actual wallet debit if old line data is inconsistent.
+          revenueByCode.JOB_POST += spent;
+        } else {
+          for (const [code, amount] of Object.entries(lineTotals)) {
+            revenueByCode[code] += amount;
+          }
+          revenueByCode.JOB_POST += spent - classified;
+        }
+      }
+      addMonthly(transactionDate, 'revenue', spent);
+    }
+
+    for (const payment of successfulPayments) {
+      const amount = BigInt(payment.amount.toFixed(0));
+      if (amount <= 0n) continue;
+      const paidDate = payment.paidAt ?? payment.order.paidAt;
+      const isWalletTopUp = payment.order.items.some(
+        (item) => item.itemType === OrderItemType.WALLET_TOPUP,
+      );
+      if (isWalletTopUp) {
+        topUpTotal += amount;
+        successfulTopUpCount += 1;
+        if (paidDate) addMonthly(paidDate, 'deposited', amount);
+      } else {
+        revenueByCode.JOB_POST += amount;
+        if (paidDate) addMonthly(paidDate, 'revenue', amount);
+      }
+    }
+
+    const labels: Record<string, string> = {
+      JOB_POST: 'Đăng tin tuyển dụng',
+      TOP_LISTING: 'Đẩy tin lên đầu',
+      HIGHLIGHT: 'Làm nổi bật tin',
+      FEATURED: 'Tin nổi bật trang chủ',
+    };
+    const totalRevenue = Object.values(revenueByCode).reduce(
+      (total, amount) => total + amount,
+      0n,
+    );
+
+    return {
+      range: {
+        from: fromDate.toISOString().slice(0, 10),
+        to: toDate.toISOString().slice(0, 10),
+      },
+      totals: {
+        depositedVnd: topUpTotal.toString(),
+        serviceRevenueVnd: totalRevenue.toString(),
+        walletBalancesVnd: (wallets._sum.balanceVnd ?? 0n).toString(),
+        successfulTopUpCount,
+      },
+      revenueBreakdown: Object.entries(revenueByCode).map(([code, amount]) => ({
+        code,
+        label: labels[code],
+        amountVnd: amount.toString(),
+        percent:
+          totalRevenue > 0n
+            ? Number((amount * 10_000n) / totalRevenue) / 100
+            : 0,
+      })),
+      monthly: Array.from(monthly, ([month, amounts]) => ({
+        month,
+        depositedVnd: amounts.deposited.toString(),
+        serviceRevenueVnd: amounts.revenue.toString(),
+      })),
     };
   }
 
@@ -171,30 +350,6 @@ export class AdminService {
     });
   }
 
-  listExpenses(role: UserRole) {
-    assertSuperAdmin(role);
-    return this.prisma.expense.findMany({
-      orderBy: { expenseDate: 'desc' },
-      take: 100,
-    });
-  }
-
-  createExpense(actorId: bigint, role: UserRole, dto: CreateExpenseDto) {
-    assertSuperAdmin(role);
-    return this.prisma.expense.create({
-      data: {
-        expenseCode: dto.expenseCode,
-        category: dto.category,
-        description: dto.description,
-        amount: dto.amount,
-        expenseDate: new Date(dto.expenseDate),
-        vendorName: dto.vendorName,
-        createdBy: actorId,
-        status: ExpenseStatus.DRAFT,
-      },
-    });
-  }
-
   listStaff(role: UserRole) {
     assertSuperAdmin(role);
     return this.prisma.user.findMany({
@@ -266,83 +421,6 @@ export class AdminService {
         status: active ? UserStatus.ACTIVE : UserStatus.SUSPENDED,
       },
     });
-  }
-
-  async submitExpense(actorId: bigint, role: UserRole, expenseId: bigint) {
-    assertSuperAdmin(role);
-    const exp = await this.getOwnedExpense(expenseId, actorId);
-    if (exp.status !== ExpenseStatus.DRAFT) {
-      throw new BadRequestException('Chỉ gửi duyệt từ trạng thái DRAFT');
-    }
-    return this.prisma.expense.update({
-      where: { expenseId },
-      data: { status: ExpenseStatus.PENDING },
-    });
-  }
-
-  async approveExpense(
-    actorId: bigint,
-    role: UserRole,
-    expenseId: bigint,
-    note?: string,
-  ) {
-    assertSuperAdmin(role);
-    const exp = await this.prisma.expense.findUnique({
-      where: { expenseId },
-    });
-    if (!exp || exp.status !== ExpenseStatus.PENDING) {
-      throw new BadRequestException('Chi phí không ở trạng thái chờ duyệt');
-    }
-    return this.prisma.expense.update({
-      where: { expenseId },
-      data: {
-        status: ExpenseStatus.APPROVED,
-        approvedBy: actorId,
-        approvedAt: new Date(),
-        description: note ? `${exp.description}\n[Note: ${note}]` : exp.description,
-      },
-    });
-  }
-
-  async rejectExpense(
-    actorId: bigint,
-    role: UserRole,
-    expenseId: bigint,
-    note?: string,
-  ) {
-    assertSuperAdmin(role);
-    const exp = await this.prisma.expense.findUnique({
-      where: { expenseId },
-    });
-    if (!exp || exp.status !== ExpenseStatus.PENDING) {
-      throw new BadRequestException('Chi phí không ở trạng thái chờ duyệt');
-    }
-    return this.prisma.expense.update({
-      where: { expenseId },
-      data: { status: ExpenseStatus.REJECTED },
-    });
-  }
-
-  async markExpensePaid(actorId: bigint, role: UserRole, expenseId: bigint) {
-    assertSuperAdmin(role);
-    const exp = await this.prisma.expense.findUnique({
-      where: { expenseId },
-    });
-    if (!exp || exp.status !== ExpenseStatus.APPROVED) {
-      throw new BadRequestException('Chi phí phải được duyệt trước');
-    }
-    return this.prisma.expense.update({
-      where: { expenseId },
-      data: { status: ExpenseStatus.PAID },
-    });
-  }
-
-  private async getOwnedExpense(expenseId: bigint, createdBy: bigint) {
-    const exp = await this.prisma.expense.findUnique({ where: { expenseId } });
-    if (!exp || exp.createdBy !== createdBy) {
-      throw new NotFoundException('Không tìm thấy chi phí');
-    }
-    return exp;
   }
 
   listPlatformUsers(

@@ -3,15 +3,12 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { api } from "@/lib/api/client";
-import { formatVND } from "@/lib/format-money";
+import { FinanceAnalytics } from "@/components/admin/finance-analytics";
 
 type SuperStats = {
   pendingJobs: number;
   pendingReports: number;
   paidOrders: number;
-  revenueTotal: string;
-  expensesTotal: string;
-  expensesPending: number;
   totalUsers: number;
 };
 
@@ -26,16 +23,9 @@ export function SuperAdminDashboard() {
 
   if (isLoading) return <p className="text-slate-600">Đang tải...</p>;
 
-  const fmt = (v?: string) => formatVND(v ?? 0);
-
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Doanh thu (đơn PAID)" value={fmt(data?.revenueTotal)} />
-        <StatCard label="Đơn đã thanh toán" value={String(data?.paidOrders ?? 0)} />
-        <StatCard label="Chi phí đã duyệt" value={fmt(data?.expensesTotal)} />
-        <StatCard label="Chi phí chờ duyệt" value={String(data?.expensesPending ?? 0)} />
-      </div>
+      <FinanceAnalytics paidOrders={data?.paidOrders ?? 0} />
       <p className="text-sm text-slate-600">
         Người dùng: {data?.totalUsers} · Tin chờ duyệt: {data?.pendingJobs} · Báo
         cáo chờ: {data?.pendingReports}
@@ -97,15 +87,6 @@ function RoleSummary({ role, access }: { role: string; access: string }) {
     <div className="rounded-xl border border-slate-200 bg-white p-4">
       <p className="text-sm font-semibold text-slate-900">{role}</p>
       <p className="mt-1 text-sm text-slate-600">{access}</p>
-    </div>
-  );
-}
-
-function StatCard({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="th-card">
-      <p className="text-sm text-slate-600">{label}</p>
-      <p className="mt-1 text-xl font-bold text-slate-900">{value}</p>
     </div>
   );
 }

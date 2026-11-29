@@ -19,9 +19,8 @@ import { PostingFeeService } from '../posting/posting-fee.service';
 import { AdminService } from './admin.service';
 import { AdminResetPasswordDto } from './dto/admin-reset-password.dto';
 import { AdminUpdateUserStatusDto } from './dto/admin-update-user-status.dto';
-import { CreateExpenseDto } from './dto/create-expense.dto';
 import { CreateStaffDto } from './dto/create-staff.dto';
-import { ExpenseActionDto } from './dto/expense-action.dto';
+import { FinanceDashboardQueryDto } from './dto/finance-dashboard-query.dto';
 import { VerifyCompanyDto } from './dto/verify-company.dto';
 
 @ApiTags('admin')
@@ -43,9 +42,19 @@ export class AdminController {
 
   @Get('dashboard/super')
   @Roles(UserRole.SUPER_ADMIN)
-  @ApiOperation({ summary: 'Tổng quan Super Admin (doanh thu/chi phí)' })
+  @ApiOperation({ summary: 'Tổng quan Super Admin (doanh thu)' })
   superDashboard(@CurrentUser() user: { role: UserRole }) {
     return this.adminService.superOverview(user.role);
+  }
+
+  @Get('dashboard/finance')
+  @Roles(UserRole.SUPER_ADMIN)
+  @ApiOperation({ summary: 'Phân tích nạp ví và doanh thu dịch vụ' })
+  financeDashboard(
+    @CurrentUser() user: { role: UserRole },
+    @Query() query: FinanceDashboardQueryDto,
+  ) {
+    return this.adminService.financeOverview(user.role, query);
   }
 
   @Get('companies/pending-verification')
@@ -117,83 +126,6 @@ export class AdminController {
       user.role,
       BigInt(userId),
       true,
-    );
-  }
-
-  @Get('expenses')
-  @Roles(UserRole.SUPER_ADMIN)
-  @ApiOperation({ summary: 'Danh sách chi phí vận hành' })
-  expenses(@CurrentUser() user: { role: UserRole }) {
-    return this.adminService.listExpenses(user.role);
-  }
-
-  @Post('expenses')
-  @Roles(UserRole.SUPER_ADMIN)
-  @ApiOperation({ summary: 'Tạo khoản chi phí' })
-  createExpense(
-    @CurrentUser() user: { userId: string; role: UserRole },
-    @Body() dto: CreateExpenseDto,
-  ) {
-    return this.adminService.createExpense(
-      BigInt(user.userId),
-      user.role,
-      dto,
-    );
-  }
-
-  @Post('expenses/:expenseId/submit')
-  @Roles(UserRole.SUPER_ADMIN)
-  submitExpense(
-    @CurrentUser() user: { userId: string; role: UserRole },
-    @Param('expenseId') expenseId: string,
-  ) {
-    return this.adminService.submitExpense(
-      BigInt(user.userId),
-      user.role,
-      BigInt(expenseId),
-    );
-  }
-
-  @Post('expenses/:expenseId/approve')
-  @Roles(UserRole.SUPER_ADMIN)
-  approveExpense(
-    @CurrentUser() user: { userId: string; role: UserRole },
-    @Param('expenseId') expenseId: string,
-    @Body() dto: ExpenseActionDto,
-  ) {
-    return this.adminService.approveExpense(
-      BigInt(user.userId),
-      user.role,
-      BigInt(expenseId),
-      dto.note,
-    );
-  }
-
-  @Post('expenses/:expenseId/reject')
-  @Roles(UserRole.SUPER_ADMIN)
-  rejectExpense(
-    @CurrentUser() user: { userId: string; role: UserRole },
-    @Param('expenseId') expenseId: string,
-    @Body() dto: ExpenseActionDto,
-  ) {
-    return this.adminService.rejectExpense(
-      BigInt(user.userId),
-      user.role,
-      BigInt(expenseId),
-      dto.note,
-    );
-  }
-
-  @Post('expenses/:expenseId/mark-paid')
-  @Roles(UserRole.SUPER_ADMIN)
-  markPaidExpense(
-    @CurrentUser() user: { userId: string; role: UserRole },
-    @Param('expenseId') expenseId: string,
-  ) {
-    return this.adminService.markExpensePaid(
-      BigInt(user.userId),
-      user.role,
-      BigInt(expenseId),
     );
   }
 
