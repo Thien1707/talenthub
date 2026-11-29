@@ -5,9 +5,9 @@ import {
   ArrowUp,
   ChevronRight,
   Mail,
+  Play,
   Send,
   Sparkles,
-  Youtube,
 } from "lucide-react";
 
 const exploreLinks = [
@@ -105,7 +105,7 @@ export function SiteFooter() {
               <span aria-hidden className="text-[11px] font-extrabold leading-none">in</span>
             </a>
             <a href="https://www.youtube.com/" aria-label="YouTube" className="grid h-8 w-8 place-items-center rounded-full bg-white/90 text-[#1e191b] transition hover:-translate-y-0.5 hover:bg-white">
-              <span aria-hidden className="text-base font-extrabold leading-none">y</span>
+              <Play aria-hidden className="h-4 w-4 fill-current" />
             </a>
             <a href="https://zalo.me/" aria-label="Zalo" className="grid h-8 w-8 place-items-center rounded-full bg-white/90 text-[10px] font-extrabold text-[#1e191b] transition hover:-translate-y-0.5 hover:bg-white">
               <span aria-hidden className="text-base font-extrabold leading-none">z</span>
